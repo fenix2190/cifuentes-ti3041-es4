@@ -14,6 +14,7 @@ from django.views.decorators.http import require_POST
 from django.views.generic import CreateView, DeleteView, UpdateView
 from rest_framework import generics
 from rest_framework.permissions import BasePermission, SAFE_METHODS
+from rest_framework_simplejwt.authentication import JWTAuthentication
 
 from .forms import (
     ConsultaClienteForm,
@@ -513,9 +514,11 @@ class ProductoListAPIView(generics.ListCreateAPIView):
     queryset = Producto.objects.all()
     serializer_class = ProductoSerializer
     permission_classes = [IsAdminUserOrReadOnly]
+    authentication_classes = [JWTAuthentication]
 
 
 class ProductoDetailAPIView(generics.RetrieveUpdateDestroyAPIView):
     queryset = Producto.objects.all()
     serializer_class = ProductoSerializer
     permission_classes = [IsAdminUserOrReadOnly]
+    authentication_classes = [JWTAuthentication]

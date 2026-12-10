@@ -90,7 +90,16 @@ class ComercioTests(TestCase):
             email='admin_api@example.com',
             password='ClaveSegura123!',
         )
-        self.client.force_login(administrador)
+        respuesta = self.client.post(
+            reverse('api_token_obtener'),
+            {
+                'username': administrador.username,
+                'password': 'ClaveSegura123!',
+            },
+            content_type='application/json',
+        )
+        self.assertEqual(respuesta.status_code, 200)
+        access_token = respuesta.json()['access']
         datos = {
             'nombre': 'Producto API',
             'descripcion': 'Descripción de prueba para el producto API.',
@@ -103,6 +112,7 @@ class ComercioTests(TestCase):
             reverse('api_productos'),
             datos,
             content_type='application/json',
+            HTTP_AUTHORIZATION=f'Bearer {access_token}',
         )
         self.assertEqual(respuesta.status_code, 201)
         producto_id = respuesta.json()['id']
@@ -116,6 +126,7 @@ class ComercioTests(TestCase):
             reverse('api_producto_detalle', args=[producto_id]),
             datos_actualizados,
             content_type='application/json',
+            HTTP_AUTHORIZATION=f'Bearer {access_token}',
         )
         self.assertEqual(respuesta.status_code, 200)
         self.assertEqual(respuesta.json()['nombre'], datos_actualizados['nombre'])
@@ -124,12 +135,14 @@ class ComercioTests(TestCase):
             reverse('api_producto_detalle', args=[producto_id]),
             {'precio_clp': 4700},
             content_type='application/json',
+            HTTP_AUTHORIZATION=f'Bearer {access_token}',
         )
         self.assertEqual(respuesta.status_code, 200)
         self.assertEqual(respuesta.json()['precio_clp'], 4700)
 
         respuesta = self.client.delete(
-            reverse('api_producto_detalle', args=[producto_id])
+            reverse('api_producto_detalle', args=[producto_id]),
+            HTTP_AUTHORIZATION=f'Bearer {access_token}',
         )
         self.assertEqual(respuesta.status_code, 204)
         self.assertFalse(Producto.objects.filter(pk=producto_id).exists())
@@ -148,8 +161,102 @@ class ComercioTests(TestCase):
             content_type='application/json',
         )
 
-        self.assertEqual(respuesta.status_code, 403)
+        self.assertEqual(respuesta.status_code, 401)
         self.assertFalse(Producto.objects.filter(nombre='Producto no autorizado').exists())
+
+        respuesta = self.client.post(
+            reverse('api_productos'),
+            {
+                'nombre': 'Producto con token inválido',
+                'descripcion': 'Intento de creación con un token inválido.',
+                'categoria': self.producto.categoria_id,
+                'precio_clp': 1000,
+            },
+            content_type='application/json',
+            HTTP_AUTHORIZATION='Bearer token-invalido',
+        )
+
+        self.assertEqual(respuesta.status_code, 401)
+
+        respuesta = self.client.post(
+            reverse('api_token_obtener'),
+            {
+                'username': self.usuario.username,
+                'password': 'ClaveSegura123!',
+            },
+            content_type='application/json',
+        )
+        self.assertEqual(respuesta.status_code, 200)
+        access_token = respuesta.json()['access']
+        respuesta = self.client.post(
+            reverse('api_productos'),
+            {
+                'nombre': 'Producto de usuario sin permisos',
+                'descripcion': 'Intento de creación como usuario sin permisos.',
+                'categoria': self.producto.categoria_id,
+                'precio_clp': 1000,
+            },
+            content_type='application/json',
+            HTTP_AUTHORIZATION=f'Bearer {access_token}',
+        )
+        self.assertEqual(respuesta.status_code, 403)
+
+    def test_api_emite_refresca_y_acepta_tokens_jwt(self):
+        administrador = User.objects.create_superuser(
+            username='admin_jwt',
+            email='admin_jwt@example.com',
+            password='ClaveSegura123!',
+        )
+        respuesta = self.client.post(
+            reverse('api_token_obtener'),
+            {
+                'username': administrador.username,
+                'password': 'ClaveSegura123!',
+            },
+            content_type='application/json',
+        )
+
+        self.assertEqual(respuesta.status_code, 200)
+        tokens = respuesta.json()
+        self.assertIn('access', tokens)
+        self.assertIn('refresh', tokens)
+
+        respuesta = self.client.post(
+            reverse('api_token_refrescar'),
+            {'refresh': tokens['refresh']},
+            content_type='application/json',
+        )
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertIn('access', respuesta.json())
+        self.assertIn('refresh', respuesta.json())
+        access_token = respuesta.json()['access']
+        respuesta = self.client.post(
+            reverse('api_token_refrescar'),
+            {'refresh': tokens['refresh']},
+            content_type='application/json',
+        )
+        self.assertEqual(respuesta.status_code, 401)
+
+        datos_producto = {
+            'nombre': 'Producto con JWT',
+            'descripcion': 'Creado usando autenticación JWT.',
+            'categoria': self.producto.categoria_id,
+            'precio_clp': 2800,
+            'imagen_url': '',
+        }
+
+        respuesta = self.client.post(
+            reverse('api_productos'),
+            datos_producto,
+            content_type='application/json',
+            HTTP_AUTHORIZATION=f'Bearer {access_token}',
+        )
+
+        self.assertEqual(respuesta.status_code, 201)
+        self.assertTrue(
+            Producto.objects.filter(nombre='Producto con JWT').exists()
+        )
 
     def test_api_rechaza_datos_invalidos_con_respuesta_400(self):
         administrador = User.objects.create_superuser(
@@ -157,7 +264,16 @@ class ComercioTests(TestCase):
             email='admin_validacion@example.com',
             password='ClaveSegura123!',
         )
-        self.client.force_login(administrador)
+        respuesta = self.client.post(
+            reverse('api_token_obtener'),
+            {
+                'username': administrador.username,
+                'password': 'ClaveSegura123!',
+            },
+            content_type='application/json',
+        )
+        self.assertEqual(respuesta.status_code, 200)
+        access_token = respuesta.json()['access']
         datos_invalidos = {
             'nombre': '',
             'descripcion': 'Descripción de prueba para validar el serializer.',
@@ -170,6 +286,7 @@ class ComercioTests(TestCase):
             reverse('api_productos'),
             datos_invalidos,
             content_type='application/json',
+            HTTP_AUTHORIZATION=f'Bearer {access_token}',
         )
 
         self.assertEqual(respuesta.status_code, 400)
@@ -181,6 +298,7 @@ class ComercioTests(TestCase):
             reverse('api_producto_detalle', args=[self.producto.pk]),
             {'nombre': ''},
             content_type='application/json',
+            HTTP_AUTHORIZATION=f'Bearer {access_token}',
         )
 
         self.assertEqual(respuesta.status_code, 400)
