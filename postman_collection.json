@@ -1,0 +1,328 @@
+{
+  "info": {
+    "_postman_id": "c0b548fe-aeca-4c84-a908-1f680606201e",
+    "name": "API de productos - Herranova",
+    "description": "Configura adminUsername y adminPassword con credenciales de un superusuario. Ejecuta las solicitudes en orden. La solicitud de listado guarda un producto y su categoría para las demás pruebas.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Obtener token de superusuario",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"{{adminUsername}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{baseUrl}}/api/token/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Token obtenido (200)', function () { pm.response.to.have.status(200); });",
+              "const tokens = pm.response.json();",
+              "pm.collectionVariables.set('accessToken', tokens.access);",
+              "pm.collectionVariables.set('refreshToken', tokens.refresh);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Listado completo (público)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/productos/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Listado responde 200 y es JSON', function () { pm.response.to.have.status(200); pm.response.to.be.json; });",
+              "const productos = pm.response.json();",
+              "pm.test('La respuesta es una lista con al menos un producto', function () { pm.expect(productos).to.be.an('array').that.is.not.empty; });",
+              "if (productos.length) {",
+              "  pm.collectionVariables.set('existingProductId', productos[0].id);",
+              "  pm.collectionVariables.set('categoryId', productos[0].categoria);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Detalle existente (público)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/productos/{{existingProductId}}/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Detalle existente responde 200', function () { pm.response.to.have.status(200); });",
+              "pm.test('El detalle corresponde al ID solicitado', function () { pm.expect(pm.response.json().id).to.eql(Number(pm.collectionVariables.get('existingProductId'))); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Detalle inexistente (público, 404)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/productos/{{nonexistentProductId}}/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Producto inexistente responde 404', function () { pm.response.to.have.status(404); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Crear producto válido (requiere JWT staff)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"nombre\": \"Producto creado desde Postman\",\n  \"descripcion\": \"Producto de prueba para validar la API.\",\n  \"categoria\": {{categoryId}},\n  \"precio_clp\": 2500,\n  \"imagen_url\": \"\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{baseUrl}}/api/productos/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Creación válida responde 201', function () { pm.response.to.have.status(201); });",
+              "pm.collectionVariables.set('createdProductId', pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Crear producto inválido (requiere JWT staff, 400)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"nombre\": \"\",\n  \"descripcion\": \"Datos inválidos para probar validaciones.\",\n  \"categoria\": {{categoryId}},\n  \"precio_clp\": -1,\n  \"imagen_url\": \"\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{baseUrl}}/api/productos/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Datos inválidos responden 400', function () { pm.response.to.have.status(400); });",
+              "pm.test('Se informan errores de nombre y precio', function () { const errores = pm.response.json(); pm.expect(errores).to.have.property('nombre'); pm.expect(errores).to.have.property('precio_clp'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Actualizar producto (PATCH, requiere JWT staff)",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"nombre\": \"Producto actualizado desde Postman\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{baseUrl}}/api/productos/{{createdProductId}}/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Actualización responde 200', function () { pm.response.to.have.status(200); });",
+              "pm.test('Se guardó el nuevo nombre', function () { pm.expect(pm.response.json().nombre).to.eql('Producto actualizado desde Postman'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Eliminar producto (requiere JWT staff)",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/productos/{{createdProductId}}/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Eliminación responde 204', function () { pm.response.to.have.status(204); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Escritura sin token (401)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"nombre\": \"Producto sin token\",\n  \"descripcion\": \"Esta solicitud debe rechazarse por falta de JWT.\",\n  \"categoria\": {{categoryId}},\n  \"precio_clp\": 1800,\n  \"imagen_url\": \"\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{baseUrl}}/api/productos/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Escritura sin token responde 401', function () { pm.response.to.have.status(401); });"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8000",
+      "type": "string"
+    },
+    {
+      "key": "adminUsername",
+      "value": "jefe",
+      "type": "string"
+    },
+    {
+      "key": "adminPassword",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "accessToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "refreshToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "existingProductId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "categoryId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "createdProductId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "nonexistentProductId",
+      "value": "999999999",
+      "type": "string"
+    }
+  ]
+}
