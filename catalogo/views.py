@@ -13,6 +13,7 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.http import require_POST
 from django.views.generic import CreateView, DeleteView, UpdateView
 from rest_framework import generics
+from rest_framework.permissions import BasePermission, SAFE_METHODS
 
 from .forms import (
     ConsultaClienteForm,
@@ -501,11 +502,20 @@ def contacto_cliente(request):
     )
 
 
-class ProductoListAPIView(generics.ListAPIView):
-    queryset = Producto.objects.all()
-    serializer_class = ProductoSerializer
+class IsAdminUserOrReadOnly(BasePermission):
+    def has_permission(self, request, view):
+        return request.method in SAFE_METHODS or bool(
+            request.user and request.user.is_staff
+        )
 
 
-class ProductoDetailAPIView(generics.RetrieveAPIView):
+class ProductoListAPIView(generics.ListCreateAPIView):
     queryset = Producto.objects.all()
     serializer_class = ProductoSerializer
+    permission_classes = [IsAdminUserOrReadOnly]
+
+
+class ProductoDetailAPIView(generics.RetrieveUpdateDestroyAPIView):
+    queryset = Producto.objects.all()
+    serializer_class = ProductoSerializer
+    permission_classes = [IsAdminUserOrReadOnly]
