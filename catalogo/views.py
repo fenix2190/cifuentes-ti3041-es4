@@ -12,6 +12,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.decorators import method_decorator
 from django.views.decorators.http import require_POST
 from django.views.generic import CreateView, DeleteView, UpdateView
+from rest_framework import generics
 
 from .forms import (
     ConsultaClienteForm,
@@ -26,6 +27,7 @@ from .models import (
     Producto,
     StockProducto,
 )
+from .serializers import ProductoSerializer
 
 
 def _formatear_clp(valor):
@@ -497,3 +499,13 @@ def contacto_cliente(request):
         'catalogo/contacto.html',
         {'form': form, 'visitas_contacto': visitas},
     )
+
+
+class ProductoListAPIView(generics.ListAPIView):
+    queryset = Producto.objects.all()
+    serializer_class = ProductoSerializer
+
+
+class ProductoDetailAPIView(generics.RetrieveAPIView):
+    queryset = Producto.objects.all()
+    serializer_class = ProductoSerializer

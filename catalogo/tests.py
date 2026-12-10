@@ -11,6 +11,7 @@ from .models import (
     Producto,
     StockProducto,
 )
+from .serializers import ProductoSerializer
 
 
 class ComercioTests(TestCase):
@@ -48,6 +49,40 @@ class ComercioTests(TestCase):
         ):
             with self.subTest(ruta=ruta):
                 self.assertEqual(self.client.get(ruta).status_code, 200)
+
+    def test_producto_serializer_incluye_los_campos_del_modelo(self):
+        datos = ProductoSerializer(self.producto).data
+
+        self.assertEqual(
+            set(datos),
+            {'id', 'nombre', 'descripcion', 'categoria', 'precio_clp', 'imagen_url'},
+        )
+        self.assertEqual(datos['categoria'], self.producto.categoria_id)
+
+    def test_api_lista_todos_los_productos_como_json(self):
+        respuesta = self.client.get(reverse('api_productos'))
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta['Content-Type'], 'application/json')
+        self.assertEqual(
+            [producto['id'] for producto in respuesta.json()],
+            list(Producto.objects.values_list('id', flat=True)),
+        )
+
+    def test_api_devuelve_detalle_o_404_si_no_existe(self):
+        respuesta = self.client.get(
+            reverse('api_producto_detalle', args=[self.producto.pk])
+        )
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.json()['id'], self.producto.pk)
+
+        respuesta = self.client.get(
+            reverse('api_producto_detalle', args=[999999])
+        )
+
+        self.assertEqual(respuesta.status_code, 404)
+        self.assertEqual(respuesta['Content-Type'], 'application/json')
 
     def test_inicio_presenta_herranova_y_enlaza_al_catalogo(self):
         respuesta = self.client.get(reverse('inicio'))

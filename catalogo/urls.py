@@ -21,6 +21,12 @@ from . import views
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+    path('api/productos/', views.ProductoListAPIView.as_view(), name='api_productos'),
+    path(
+        'api/productos/<int:pk>/',
+        views.ProductoDetailAPIView.as_view(),
+        name='api_producto_detalle',
+    ),
     path('', views.inicio, name='inicio'),
     path('catalogo/', views.lista_productos, name='lista_productos'),
     path('producto/<int:producto_id>/', views.detalle_producto, name='detalle_producto'),
